@@ -43,7 +43,7 @@ This project aims to provide a clean, user-friendly solution for tracking work s
 
 ### Roadmap
 Features
-MVP (Version 1)
+MVP (Version 1) DONE ✅
 ✔ Add a shift
 ✔ Edit a shift
 ✔ Delete a shift
