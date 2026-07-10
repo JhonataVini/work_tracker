@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../models/shift.dart';
-import '../services/shift_storage.dart';
+import '../state/app_state.dart';
 import 'add_edit_shift_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -12,66 +13,28 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _storage = ShiftStorage();
-  List<Shift> _shifts = [];
-  bool _loading = true;
+  String _query = '';
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final shifts = await _storage.loadShifts();
-    setState(() {
-      _shifts = shifts;
-      _loading = false;
-    });
-  }
-
-  Future<void> _persist() async => _storage.saveShifts(_shifts);
-
-  double get _totalHours =>
-      _shifts.fold(0.0, (sum, s) => sum + s.workedHours);
-
-  Future<void> _openEditor({Shift? existing}) async {
+  Future<void> _openEditor(BuildContext context, {Shift? existing}) async {
     final result = await Navigator.push<Shift>(
       context,
-      MaterialPageRoute(
-        builder: (_) => AddEditShiftScreen(shift: existing),
-      ),
+      MaterialPageRoute(builder: (_) => AddEditShiftScreen(shift: existing)),
     );
-    if (result == null) return;
-
-    setState(() {
-      final idx = _shifts.indexWhere((s) => s.id == result.id);
-      if (idx >= 0) {
-        _shifts[idx] = result; // edit
-      } else {
-        _shifts.add(result); // add
-      }
-      _shifts.sort((a, b) => b.date.compareTo(a.date));
-    });
-    await _persist();
+    if (result != null && context.mounted) {
+      await context.read<AppState>().addOrUpdate(result);
+    }
   }
 
-  Future<void> _delete(Shift shift) async {
-    setState(() => _shifts.removeWhere((s) => s.id == shift.id));
-    await _persist();
-    if (!mounted) return;
+  Future<void> _delete(BuildContext context, Shift shift) async {
+    final app = context.read<AppState>();
+    await app.delete(shift.id);
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Shift deleted'),
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () async {
-            setState(() {
-              _shifts.add(shift);
-              _shifts.sort((a, b) => b.date.compareTo(a.date));
-            });
-            await _persist();
-          },
+          onPressed: () => app.addOrUpdate(shift),
         ),
       ),
     );
@@ -79,42 +42,51 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+
+    if (app.loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final results = app.search(_query);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Shifts'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('My Shifts'), centerTitle: false),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(),
+        onPressed: () => _openEditor(context),
         icon: const Icon(Icons.add),
         label: const Text('Add shift'),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                _SummaryCard(
-                  count: _shifts.length,
-                  totalHours: _totalHours,
-                ),
-                Expanded(
-                  child: _shifts.isEmpty
-                      ? _EmptyState(onAdd: () => _openEditor())
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                          itemCount: _shifts.length,
-                          itemBuilder: (context, i) {
-                            final s = _shifts[i];
-                            return _ShiftTile(
-                              shift: s,
-                              onEdit: () => _openEditor(existing: s),
-                              onDelete: () => _delete(s),
-                            );
-                          },
-                        ),
-                ),
-              ],
+      body: Column(
+        children: [
+          // V2 search bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SearchBar(
+              hintText: 'Search by note or date (e.g. 2024-05)',
+              leading: const Icon(Icons.search),
+              onChanged: (v) => setState(() => _query = v),
             ),
+          ),
+          _SummaryCard(count: app.shifts.length, totalHours: app.totalHours),
+          Expanded(
+            child: results.isEmpty
+                ? _EmptyState(hasQuery: _query.isNotEmpty)
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                    itemCount: results.length,
+                    itemBuilder: (context, i) {
+                      final s = results[i];
+                      return _ShiftTile(
+                        shift: s,
+                        onEdit: () => _openEditor(context, existing: s),
+                        onDelete: () => _delete(context, s),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -167,7 +139,8 @@ class _Metric extends StatelessWidget {
         const SizedBox(height: 4),
         Text(label,
             style: TextStyle(
-                fontSize: 13, color: cs.onPrimaryContainer.withOpacity(0.8))),
+                fontSize: 13,
+                color: cs.onPrimaryContainer.withOpacity(0.8))),
       ],
     );
   }
@@ -188,7 +161,8 @@ class _ShiftTile extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final dateLabel = DateFormat('EEE, d MMM yyyy').format(shift.date);
     final timeLabel =
-        '${shift.start.format(context)} – ${shift.end.format(context)}';
+        '${shift.start.format(context)} – ${shift.end.format(context)}'
+        '${shift.breakMinutes > 0 ? '  ·  ${shift.breakMinutes}m break' : ''}';
 
     return Dismissible(
       key: ValueKey(shift.id),
@@ -235,21 +209,25 @@ class _ShiftTile extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  final VoidCallback onAdd;
-  const _EmptyState({required this.onAdd});
+  final bool hasQuery;
+  const _EmptyState({required this.hasQuery});
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: const [
-          Icon(Icons.event_busy, size: 72, color: Colors.grey),
-          SizedBox(height: 16),
-          Text('No shifts yet',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          SizedBox(height: 8),
-          Text('Tap “Add shift” to log your first work day.'),
+        children: [
+          Icon(hasQuery ? Icons.search_off : Icons.event_busy,
+              size: 72, color: Colors.grey),
+          const SizedBox(height: 16),
+          Text(hasQuery ? 'No matches' : 'No shifts yet',
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Text(hasQuery
+              ? 'Try a different search term.'
+              : 'Tap “Add shift” to log your first work day.'),
         ],
       ),
     );

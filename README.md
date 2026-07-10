@@ -17,17 +17,6 @@ The project is built with Flutter and Dart, following a clean and scalable archi
 * 📄 Export reports (planned)
 * ☁️ Cloud backup and synchronization (planned)
 
-## Tech Stack
-
-* Flutter
-* Dart
-* Provider (State Management)
-* Hive (Local Database)
-* Material 3
-* Intl
-* FL Chart (Statistics)
-* PDF & Printing (Reports)
-
 ## Project Goals
 
 This project aims to provide a clean, user-friendly solution for tracking work schedules while showcasing professional Flutter development practices, including:
@@ -41,27 +30,28 @@ This project aims to provide a clean, user-friendly solution for tracking work s
 * Scalable Codebase
 * Production-ready Structure
 
-### Roadmap
-Features
-MVP (Version 1) DONE ✅
-✔ Add a shift
-✔ Edit a shift
-✔ Delete a shift
-✔ Save locally
-✔ View all worked days
-⸻
-Version 2
-✔ Total hours this week
-✔ Total hours this month
-✔ Overtime
-✔ Calendar
-✔ Search
-⸻
-Version 3
-✔ Export to PDF
-✔ Dark mode
-✔ Notifications
-✔ Cloud Backup
+📁 Final structure
+flutter_shift_tracker/
+├── pubspec.yaml
+└── lib/
+    ├── main.dart                       # provider + theme + bottom-tab nav
+    ├── models/
+    │   ├── shift.dart                  # shift model, duration, JSON
+    │   └── app_settings.dart           # theme, overtime threshold, reminders
+    ├── state/app_state.dart            # central store + all stat calculations
+    ├── services/
+    │   ├── shift_storage.dart          # local save/load
+    │   ├── settings_storage.dart       # settings persistence
+    │   ├── pdf_service.dart            # V3 PDF export
+    │   ├── notification_service.dart   # V3 daily reminders
+    │   └── cloud_backup.dart           # V3 Firebase backup/restore
+    └── screens/
+        ├── home_screen.dart            # list + search + add/edit/delete
+        ├── add_edit_shift_screen.dart  # shift form
+        ├── calendar_screen.dart        # V2 calendar with day markers
+        ├── stats_screen.dart           # V2 week/month/overtime
+        └── settings_screen.dart        # V2 threshold + all V3 toggles
+
 
 ### License
 

@@ -17,6 +17,7 @@ class _AddEditShiftScreenState extends State<AddEditShiftScreen> {
   late DateTime _date;
   late TimeOfDay _start;
   late TimeOfDay _end;
+  late int _breakMinutes;
   late TextEditingController _noteCtrl;
 
   bool get _isEditing => widget.shift != null;
@@ -28,6 +29,7 @@ class _AddEditShiftScreenState extends State<AddEditShiftScreen> {
     _date = s?.date ?? DateTime.now();
     _start = s?.start ?? const TimeOfDay(hour: 9, minute: 0);
     _end = s?.end ?? const TimeOfDay(hour: 17, minute: 0);
+    _breakMinutes = s?.breakMinutes ?? 0;
     _noteCtrl = TextEditingController(text: s?.note ?? '');
   }
 
@@ -63,6 +65,10 @@ class _AddEditShiftScreenState extends State<AddEditShiftScreen> {
     }
   }
 
+  void _setBreak(int minutes) {
+    setState(() => _breakMinutes = minutes.clamp(0, 12 * 60));
+  }
+
   void _save() {
     final result = (widget.shift ??
             Shift(
@@ -75,6 +81,7 @@ class _AddEditShiftScreenState extends State<AddEditShiftScreen> {
       date: _date,
       start: _start,
       end: _end,
+      breakMinutes: _breakMinutes,
       note: _noteCtrl.text.trim(),
     );
     Navigator.pop(context, result);
@@ -84,7 +91,7 @@ class _AddEditShiftScreenState extends State<AddEditShiftScreen> {
   Widget build(BuildContext context) {
     // live duration preview
     final preview = Shift(
-        id: 'x', date: _date, start: _start, end: _end);
+        id: 'x', date: _date, start: _start, end: _end, breakMinutes: _breakMinutes);
 
     return Scaffold(
       appBar: AppBar(
@@ -111,19 +118,78 @@ class _AddEditShiftScreenState extends State<AddEditShiftScreen> {
             value: _end.format(context),
             onTap: () => _pickTime(isStart: false),
           ),
-          const SizedBox(height: 8),
+          // ---- Unpaid break ----
+          Card(
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 12),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.free_breakfast_outlined),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Unpaid break'),
+                        Text('$_breakMinutes min',
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    onPressed: () => _setBreak(_breakMinutes - 5),
+                    icon: const Icon(Icons.remove),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    onPressed: () => _setBreak(_breakMinutes + 5),
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Quick presets
+          Wrap(
+            spacing: 8,
+            children: [0, 15, 30, 45, 60].map((m) {
+              return ChoiceChip(
+                label: Text(m == 0 ? 'No break' : '$m min'),
+                selected: _breakMinutes == m,
+                onSelected: (_) => _setBreak(m),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.primaryContainer,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [ 
+                Row(
               children: [
                 const Icon(Icons.timelapse),
                 const SizedBox(width: 12),
-                Text('Total worked: ${preview.durationLabel}',
+                Text('Paid time: ${preview.durationLabel}',
                     style: const TextStyle(fontWeight: FontWeight.w600)),
+               ],
+                ),
+                if (_breakMinutes > 0) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Gross ${preview.grossMinutes ~/ 60}h ${preview.grossMinutes % 60}m − $_breakMinutes min unpaid break',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
               ],
             ),
           ),
